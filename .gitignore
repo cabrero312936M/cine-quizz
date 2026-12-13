@@ -1,0 +1,6 @@
+# originaux Gemini (~1 Mo chacun) : seules les images préparées de img/ sont publiées
+assets/
+# export de la liste de films (source des questions, inutile au jeu)
+video_club_*.csv
+ETAT_PROJET.md
+__pycache__/

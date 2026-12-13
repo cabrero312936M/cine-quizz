@@ -96,6 +96,7 @@ h1 span { color: var(--or); }
   border-radius: 20px; padding: 7px 14px; font-size: 14px;
 }
 #outils button:hover { background: rgba(212,173,95,.12); }
+#outils button.rond { padding: 7px 10px; }
 
 /* ---------- dé ---------- */
 .de {

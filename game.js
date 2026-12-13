@@ -6,6 +6,7 @@
 
 const CATS = (window.CATEGORIES || []).slice(0, 6);
 const QUESTIONS = window.QUESTIONS || [];
+const Sons = window.Sons || new Proxy({}, { get: () => () => false });  // sons.js absent : silence
 const TEINTES = {
   rouge: "#b3262b", bleu: "#2b4fae", jaune: "#d6a21e",
   vert: "#2e7d46", violet: "#7b3fa3", orange: "#e06a26",
@@ -341,6 +342,7 @@ function lance() {
   majAffichage();
   const btn = document.getElementById("btn-de");
   btn.classList.remove("roule"); void btn.offsetWidth; btn.classList.add("roule");
+  Sons.de();
   let n = 0;
   const t = setInterval(() => {
     afficheDe(1 + Math.floor(Math.random() * 6));
@@ -394,6 +396,7 @@ function proposeDestinations(v) {
     halos += `<circle class="cible-halo" cx="${n.x}" cy="${n.y}" r="${r}"/>`;
   });
   document.getElementById("halos").innerHTML = halos;
+  Sons.cible();
   message(solo() ? `Vous avez fait <b>${v}</b>. Touchez une case qui clignote.` : `${qui()}<b>${v}</b> ! Touche une case qui clignote.`);
 }
 
@@ -416,6 +419,7 @@ function choisitDestination(id) {
     const n = NOEUDS[chemin[i]];
     deplacePion(i0, n.x, n.y);
     g.classList.remove("saute"); void g.getBBox(); g.classList.add("saute");
+    Sons.pas();
     i++;
     setTimeout(pas, 210);
   };
@@ -444,6 +448,7 @@ function arrive(id) {
   const n = NOEUDS[id];
   if (n.type === "relance") {
     etat.phase = "lancer"; sauve(); majAffichage();
+    Sons.relance();
     message(`Case <b>🎲 Relance</b> : ${solo() ? "rejouez" : nomJ() + " rejoue"} !`);
     return;
   }
@@ -471,6 +476,7 @@ function ouvreCarte(couleur, html) {
   contenu.scrollTop = 0;
   voile.hidden = false;
   carte.style.animation = "none"; void carte.offsetWidth; carte.style.animation = "";
+  Sons.carte();
 }
 function fermeCarte() { voile.hidden = true; }
 
@@ -512,6 +518,7 @@ function poseQuestion(k, opts) {
         if (choix[+x.dataset.i] === String(q.reponse)) x.classList.add("juste");
       });
       if (!bon) b.classList.add("faux");
+      bon ? Sons.bon() : Sons.faux();
       boutons.forEach(x => { if (!x.classList.contains("juste") && !x.classList.contains("faux")) x.hidden = true; });
       contenu.classList.add("repondu");
       const ap = document.getElementById("apres");
@@ -530,8 +537,8 @@ function poseQuestion(k, opts) {
       ap.innerHTML = `<p class="carte-rep">${typo(q.reponse)}</p>
         ${q.info ? `<p class="carte-info">${typo(q.info)}</p>` : ""}
         <div class="boutons"><button class="btn-carte ok">J'avais bon</button><button class="btn-carte ko">Raté</button></div>`;
-      ap.querySelector(".ok").onclick = () => resultat(true, k, opts);
-      ap.querySelector(".ko").onclick = () => resultat(false, k, opts);
+      ap.querySelector(".ok").onclick = () => { Sons.bon(); resultat(true, k, opts); };
+      ap.querySelector(".ko").onclick = () => { Sons.faux(); resultat(false, k, opts); };
       ap.scrollIntoView({ behavior: "smooth", block: "end" });
     };
   }
@@ -544,7 +551,7 @@ function resultat(bon, k, opts) {
   if (bon) {
     j.bonnes++;
     if (opts.finale) { return victoire(); }
-    if (opts.medaillon && !j.segs[k]) { j.segs[k] = true; nouveau = k; }
+    if (opts.medaillon && !j.segs[k]) { j.segs[k] = true; nouveau = k; setTimeout(Sons.bobine, 350); }
     const reste = j.segs.filter(s => !s).length;
     const rejoue = solo() ? "Rejouez." : `${nomJ()} rejoue.`;
     if (nouveau !== null) {
@@ -560,6 +567,7 @@ function resultat(bon, k, opts) {
       message(opts.finale ? "Raté ! Ressortez et revenez au centre pour une autre question finale." : `Raté. Tour n° ${j.tours} : lancez le dé.`);
     } else {
       etat.courant = (etat.courant + 1) % etat.joueurs.length;
+      setTimeout(Sons.tour, 900);
       message(`Raté${opts.finale ? " (question finale)" : ""}. ${qui()}à toi de jouer !`);
       placePions();
     }
@@ -572,6 +580,7 @@ function resultat(bon, k, opts) {
 function victoire() {
   const j = J();
   etat.phase = "fin"; etat.fini = true; etat.gagnant = etat.courant; sauve();
+  setTimeout(Sons.victoire, 300);
   let corps;
   if (solo()) {
     const rec = Number(localStorage.getItem(CLE_RECORD));
@@ -677,6 +686,10 @@ if (sauvee) {
 
 document.getElementById("btn-de").onclick = lance;
 document.getElementById("btn-regles").onclick = regles;
+const btnSon = document.getElementById("btn-son");
+const majSon = () => { const on = !window.Sons || Sons.actif(); btnSon.textContent = on ? "🔊" : "🔇"; btnSon.title = on ? "Couper le son" : "Remettre le son"; btnSon.setAttribute("aria-label", btnSon.title); };
+btnSon.onclick = () => { if (window.Sons) Sons.bascule(); majSon(); };
+majSon();
 document.getElementById("btn-nouvelle").onclick = nouvellePartie;
 document.addEventListener("keydown", (e) => {
   if ((e.key === " " || e.key === "Enter") && etat.phase === "lancer" && voile.hidden) { e.preventDefault(); lance(); }

@@ -1,6 +1,6 @@
 // Mode hors ligne : ne s'active qu'en HTTPS (GitHub Pages) ou sur localhost.
 // Réseau d'abord (mises à jour), cache en secours sans connexion. Changer VERSION à chaque mise en ligne.
-const VERSION = "cine-quizz-v1";
+const VERSION = "cine-quizz-v2";
 const CARTES = ["rouge", "bleu", "jaune", "vert", "violet", "orange", "noir", "argent"].map(c => `img/carte-${c}.jpg`);
 const CORE = ["./", "index.html", "style.css", "game.js", "questions.js", "manifest.webmanifest",
   "img/bobine.png", "img/pion.png", "icones/icone-180.png", "icones/icone-192.png", "icones/icone-512.png", ...CARTES];

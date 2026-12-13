@@ -62,7 +62,7 @@ h1 span { color: var(--or); }
   }
   h1 { grid-area: titre; } #jauge { grid-area: jauge; width: 150px; }
   #message { grid-area: msg; } #compteurs { grid-area: cpt; } #btn-de { grid-area: de; }
-  #legende { grid-area: leg; } #outils { grid-area: outils; } #record { grid-column: 1 / -1; }
+  #legende { grid-area: leg; } #joueurs { grid-area: cpt; } #outils { grid-area: outils; } #record { grid-column: 1 / -1; }
 }
 
 /* ---------- jauge (bobine) ---------- */
@@ -128,8 +128,9 @@ h1 span { color: var(--or); }
 }
 #plateau .cible-halo { fill: none; stroke: #fff6d8; stroke-width: 4; opacity: .9; animation: halo 1s ease-in-out infinite; pointer-events: none; }
 @keyframes halo { 50% { opacity: .25; } }
-#pion { transition: transform .2s ease-in-out; pointer-events: none; }
-#pion.saute image { animation: saute .2s ease-in-out; }
+.pion { transition: transform .2s ease-in-out; pointer-events: none; }
+.pion.saute .corps { animation: saute .2s ease-in-out; }
+.pion.actif .corps { filter: drop-shadow(0 0 10px rgba(255,246,216,.9)); }
 @keyframes saute { 50% { transform: translateY(-10px); } }
 
 /* ---------- carte question ---------- */
@@ -203,3 +204,40 @@ h1 span { color: var(--or); }
 }
 #alerte button { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: #fff; font-size: 20px; }
 #alerte ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* ---------- plusieurs joueurs ---------- */
+body.multi #compteurs { display: none; }
+body.multi #jauge { width: 160px; }
+#joueurs { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; }
+#joueurs:empty { display: none; }
+#joueurs li {
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid transparent; opacity: .7; font-size: 15px;
+}
+#joueurs li.actif { opacity: 1; border-color: rgba(212,173,95,.55); background: rgba(212,173,95,.12); }
+#joueurs li.gagnant { opacity: 1; color: var(--or-clair); }
+#joueurs li.gagnant .nom::after { content: " 🏆"; }
+#joueurs .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#joueurs .mini { display: flex; gap: 2px; }
+#joueurs .mini b { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(212,173,95,.6); }
+.pastille { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #141014; box-shadow: 0 0 0 1px var(--or); flex: none; }
+
+/* écran de début */
+.reg-titre { text-align: center; margin: 0; font-family: var(--titre); font-size: 4.2cqw; }
+.nb-joueurs { display: flex; gap: 1.6cqw; justify-content: center; }
+.nb-joueurs button {
+  width: 9cqw; height: 9cqw; border-radius: 50%; font: 4.6cqw var(--titre);
+  background: #fff; color: var(--encre); border: 2px solid #d8c9a3;
+}
+.nb-joueurs button.choisi { background: var(--accent, #8a6a2c); color: #fff; border-color: transparent; }
+.noms { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4cqw 2cqw; }
+.noms label { display: flex; align-items: center; gap: 1.4cqw; }
+.noms input {
+  width: 100%; min-width: 0; font: 3.8cqw var(--texte); color: var(--encre);
+  padding: 1.2cqw 1.8cqw; border: 2px solid #d8c9a3; border-radius: 1.6cqw; background: #fff;
+}
+.noms input:focus { outline: none; border-color: var(--accent, #8a6a2c); }
+.classement { margin: 0; padding-left: 6cqw; }
+.classement li { margin: 0 0 1cqw; }
+.classement li span { float: right; opacity: .75; }
+.classement .pastille { margin-right: 1.4cqw; vertical-align: -0.3em; }

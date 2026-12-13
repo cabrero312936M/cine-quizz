@@ -16,6 +16,10 @@ const ACCENTS = { // couleur lisible sur le crème de la carte
 };
 const CLE = "cinequizz.v1";
 const CLE_RECORD = "cinequizz.record";
+const CLE_NOMS = "cinequizz.noms";
+const MAX_JOUEURS = 6;
+// couleurs des pions, choisies pour ne pas se confondre avec les 6 catégories
+const COULEURS_J = ["#f4f1ea", "#3fd0e0", "#ff7eb6", "#b8f03a", "#b48cff", "#9fb0c4"];
 
 /* ===================== géométrie du plateau ===================== */
 const C = 500, N = 42;
@@ -56,25 +60,38 @@ for (let k = 0; k < 6; k++) {
 
 /* ===================== état ===================== */
 let etat;
-function nouvelEtat() {
+function nouveauJoueur(nom, i) {
+  return { nom, couleur: COULEURS_J[i], pos: "c", segs: [false, false, false, false, false, false],
+           tours: 1, bonnes: 0, ratees: 0 };
+}
+function nouvelEtat(noms) {
+  noms = noms && noms.length ? noms : ["Joueur 1"];
   return {
-    pos: "c", segs: [false, false, false, false, false, false],
-    tours: 1, bonnes: 0, ratees: 0, phase: "lancer", de: null,
-    paquets: {}, signature: signatureQuestions(), fini: false,
+    joueurs: noms.map(nouveauJoueur), courant: 0,
+    phase: "lancer", de: null,
+    paquets: {}, signature: signatureQuestions(), fini: false, gagnant: null,
   };
 }
+const J = () => etat.joueurs[etat.courant];          // joueur dont c'est le tour
+const solo = () => etat.joueurs.length === 1;
 function signatureQuestions() { return QUESTIONS.length + ":" + QUESTIONS.map(q => (q.q || "").length).join(","); }
 function sauve() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch (e) {} }
 function charge() {
   try {
-    const e = JSON.parse(localStorage.getItem(CLE));
-    if (e && NOEUDS[e.pos] && Array.isArray(e.segs)) {
+    let e = JSON.parse(localStorage.getItem(CLE));
+    if (e && !e.joueurs && NOEUDS[e.pos] && Array.isArray(e.segs)) {
+      // ancienne sauvegarde (solo, avant le mode à plusieurs) : on la convertit
+      e = { joueurs: [{ nom: "Joueur 1", couleur: COULEURS_J[0], pos: e.pos, segs: e.segs, tours: e.tours, bonnes: e.bonnes, ratees: e.ratees }],
+            courant: 0, phase: e.phase, de: e.de, paquets: e.paquets || {}, signature: e.signature, fini: e.fini, gagnant: e.fini ? 0 : null };
+    }
+    if (e && Array.isArray(e.joueurs) && e.joueurs.length && e.joueurs.every(j => NOEUDS[j.pos] && Array.isArray(j.segs))) {
       if (e.signature !== signatureQuestions()) { e.paquets = {}; e.signature = signatureQuestions(); }
+      if (!(e.courant >= 0 && e.courant < e.joueurs.length)) e.courant = 0;
       if (e.phase !== "fin") e.phase = "lancer";  // on reprend toujours au lancer
       return e;
     }
   } catch (e) {}
-  return nouvelEtat();
+  return null;
 }
 
 /* ===================== vérification des questions ===================== */
@@ -211,7 +228,7 @@ function dessinePlateau() {
     <circle cx="${C - 10}" cy="${C - 11}" r="7" fill="#fff" opacity=".35"/></g>`;
 
   h += `<g id="halos"></g>`;
-  h += `<g id="pion" style="transform: translate(${C}px, ${C}px)"><image href="img/pion.png" x="-44" y="-44" width="88" height="88"/></g>`;
+  h += `<g id="pions"></g>`;
   svg.innerHTML = h;
 
   svg.addEventListener("click", (ev) => {
@@ -241,7 +258,8 @@ function dessineJauge() {
 }
 
 function majAffichage(nouveauSeg) {
-  etat.segs.forEach((ok, k) => {
+  const j = J();
+  j.segs.forEach((ok, k) => {
     ["j-", "jb-"].forEach(p => {
       const el = document.getElementById(p + k);
       el.classList.toggle("vide", !ok);
@@ -251,20 +269,59 @@ function majAffichage(nouveauSeg) {
     document.getElementById("m-ok-" + k).setAttribute("opacity", ok ? "1" : "0");
     document.getElementById("leg-" + k).classList.toggle("ok", ok);
   });
-  document.getElementById("c-tours").textContent = etat.tours;
-  document.getElementById("c-bonnes").textContent = etat.bonnes;
-  document.getElementById("c-ratees").textContent = etat.ratees;
-  document.querySelector("#c-tours + span").textContent = etat.tours > 1 ? "tours" : "tour";
+  document.body.classList.toggle("multi", !solo());
+  document.getElementById("c-tours").textContent = j.tours;
+  document.getElementById("c-bonnes").textContent = j.bonnes;
+  document.getElementById("c-ratees").textContent = j.ratees;
+  document.querySelector("#c-tours + span").textContent = j.tours > 1 ? "tours" : "tour";
+  document.getElementById("joueurs").innerHTML = solo() ? "" : etat.joueurs.map((x, i) =>
+    `<li class="${i === etat.courant && etat.phase !== "fin" ? "actif" : ""}${etat.gagnant === i ? " gagnant" : ""}">
+      <i class="pastille" style="background:${x.couleur}"></i><span class="nom">${esc(x.nom)}</span>
+      <span class="mini">${x.segs.map((ok, k) => `<b style="${ok ? `background:${teinte(k)}` : ""}"></b>`).join("")}</span></li>`).join("");
+  document.getElementById("jauge").title = `Bobines de ${j.nom}`;
   const rec = Number(localStorage.getItem(CLE_RECORD));
-  document.getElementById("record").textContent = rec ? `Record : partie gagnée en ${rec} tour${rec > 1 ? "s" : ""}` : "";
+  document.getElementById("record").textContent = solo() && rec ? `Record en solo : partie gagnée en ${rec} tour${rec > 1 ? "s" : ""}` : "";
   const btn = document.getElementById("btn-de");
   btn.disabled = etat.phase !== "lancer";
   btn.classList.toggle("pret", etat.phase === "lancer");
 }
 
-function placePion(id) {
-  const n = NOEUDS[id];
-  document.getElementById("pion").style.transform = `translate(${n.x}px, ${n.y}px)`;
+// crée les pions (un par joueur)
+function creePions() {
+  document.getElementById("pions").innerHTML = etat.joueurs.map((x, i) =>
+    `<g class="pion" id="pion-${i}"><g class="corps">
+      ${solo() ? "" : `<circle r="46" fill="${x.couleur}" stroke="#141014" stroke-width="4"/>`}
+      <image href="img/pion.png" x="-44" y="-44" width="88" height="88"/>
+      ${solo() ? "" : `<circle cx="32" cy="-32" r="15" fill="#141014" stroke="${x.couleur}" stroke-width="3"/>
+      <text x="32" y="-31" font-size="19" font-weight="700" fill="${x.couleur}" text-anchor="middle" dominant-baseline="central">${i + 1}</text>`}
+    </g></g>`).join("");
+}
+
+// place tous les pions ; plusieurs pions sur une même case s'écartent en cercle
+function placePions() {
+  const parCase = {};
+  etat.joueurs.forEach((x, i) => (parCase[x.pos] = parCase[x.pos] || []).push(i));
+  const calque = document.getElementById("pions");
+  Object.entries(parCase).forEach(([id, liste]) => {
+    const n = NOEUDS[id];
+    liste.forEach((i, r) => {
+      const ecart = liste.length > 1 ? (id === "c" ? 40 : 30) : 0;
+      // écart perpendiculaire au rayon : côte à côte sur la case plutôt que sur les cases voisines
+      const base = id === "c" ? -Math.PI / 2 : Math.atan2(n.y - C, n.x - C) + Math.PI / 2;
+      const a = base + (2 * Math.PI * r) / liste.length;
+      deplacePion(i, n.x + ecart * Math.cos(a), n.y + ecart * Math.sin(a));
+    });
+  });
+  // le joueur courant passe au-dessus des autres
+  const g = document.getElementById("pion-" + etat.courant);
+  if (g) calque.appendChild(g);
+}
+function deplacePion(i, x, y) {
+  const g = document.getElementById("pion-" + i);
+  const actif = i === etat.courant;
+  const s = solo() ? 1 : actif ? 0.78 : 0.6;
+  g.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  g.classList.toggle("actif", actif && !solo());
 }
 
 function message(html) { document.getElementById("message").innerHTML = html; }
@@ -310,7 +367,7 @@ function destinations(depart, d) {
   };
   marche(depart, [depart]);
   // règle solo : avec les 6 bobines, on peut s'arrêter au centre même si le dé dépasse
-  if (etat.segs.every(Boolean) && depart !== "c" && !res.c) {
+  if (J().segs.every(Boolean) && depart !== "c" && !res.c) {
     const prec = { [depart]: null }, file = [depart];
     while (file.length) {
       const u = file.shift();
@@ -324,7 +381,7 @@ function destinations(depart, d) {
 }
 
 function proposeDestinations(v) {
-  chemins = destinations(etat.pos, v);
+  chemins = destinations(J().pos, v);
   etat.phase = "choisir";
   majAffichage();
   const ids = Object.keys(chemins);
@@ -337,7 +394,7 @@ function proposeDestinations(v) {
     halos += `<circle class="cible-halo" cx="${n.x}" cy="${n.y}" r="${r}"/>`;
   });
   document.getElementById("halos").innerHTML = halos;
-  message(`Vous avez fait <b>${v}</b>. Touchez une case qui clignote.`);
+  message(solo() ? `Vous avez fait <b>${v}</b>. Touchez une case qui clignote.` : `${qui()}<b>${v}</b> ! Touche une case qui clignote.`);
 }
 
 function effaceCibles() {
@@ -351,12 +408,14 @@ function choisitDestination(id) {
   effaceCibles();
   etat.phase = "marche";
   message("…");
-  const pion = document.getElementById("pion");
+  const i0 = etat.courant;
+  const g = document.getElementById("pion-" + i0);
   let i = 1;
   const pas = () => {
-    if (i >= chemin.length) { etat.pos = id; sauve(); setTimeout(() => arrive(id), 250); return; }
-    placePion(chemin[i]);
-    pion.classList.remove("saute"); void pion.getBBox(); pion.classList.add("saute");
+    if (i >= chemin.length) { J().pos = id; sauve(); placePions(); setTimeout(() => arrive(id), 250); return; }
+    const n = NOEUDS[chemin[i]];
+    deplacePion(i0, n.x, n.y);
+    g.classList.remove("saute"); void g.getBBox(); g.classList.add("saute");
     i++;
     setTimeout(pas, 210);
   };
@@ -385,11 +444,11 @@ function arrive(id) {
   const n = NOEUDS[id];
   if (n.type === "relance") {
     etat.phase = "lancer"; sauve(); majAffichage();
-    message("Case <b>🎲 Relance</b> : rejouez !");
+    message(`Case <b>🎲 Relance</b> : ${solo() ? "rejouez" : nomJ() + " rejoue"} !`);
     return;
   }
   if (n.type === "centre") {
-    if (etat.segs.every(Boolean)) {
+    if (J().segs.every(Boolean)) {
       const k = Math.floor(Math.random() * 6);
       poseQuestion(k, { finale: true });
     } else {
@@ -418,7 +477,7 @@ function fermeCarte() { voile.hidden = true; }
 function choixCategorie() {
   etat.phase = "question"; majAffichage();
   ouvreCarte("noir", `<div class="carte-texte"><h2>Le moyeu</h2>
-    <p style="text-align:center">Il vous manque encore des bobines.<br>Choisissez la catégorie de votre question :</p></div>
+    <p style="text-align:center">${solo() ? "Il vous manque" : esc(J().nom) + ", il te manque"} encore des bobines.<br>Choisissez la catégorie de la question :</p></div>
     <div class="choix">${CATS.map((c, k) => `<button data-k="${k}" style="border-left:2.4cqw solid ${teinte(k)}">${esc(c.icone)} ${esc(c.nom)}</button>`).join("")}</div>`);
   contenu.querySelectorAll(".choix button").forEach(b => b.onclick = () => poseQuestion(+b.dataset.k, {}));
 }
@@ -427,7 +486,7 @@ function poseQuestion(k, opts) {
   etat.phase = "question"; majAffichage();
   const cat = CATS[k];
   const { q, remelange } = tireQuestion(k);
-  const entete = `<div class="carte-cat">${esc(cat.icone)} ${esc(cat.nom)}${opts.medaillon && !etat.segs[k] ? " · 🎞 bobine" : ""}${opts.finale ? " · finale" : ""}</div>`;
+  const entete = `<div class="carte-cat">${esc(cat.icone)} ${esc(cat.nom)}${opts.medaillon && !J().segs[k] ? " · 🎞 bobine" : ""}${opts.finale ? " · finale" : ""}${solo() ? "" : ` — ${esc(J().nom)}`}</div>`;
 
   if (!q) {
     ouvreCarte(cat.couleur, `${entete}<p class="carte-q">Pas encore de question dans cette catégorie.</p>
@@ -480,22 +539,30 @@ function poseQuestion(k, opts) {
 
 function resultat(bon, k, opts) {
   fermeCarte();
+  const j = J();
   let nouveau = null;
   if (bon) {
-    etat.bonnes++;
+    j.bonnes++;
     if (opts.finale) { return victoire(); }
-    if (opts.medaillon && !etat.segs[k]) { etat.segs[k] = true; nouveau = k; }
-    const reste = etat.segs.filter(s => !s).length;
+    if (opts.medaillon && !j.segs[k]) { j.segs[k] = true; nouveau = k; }
+    const reste = j.segs.filter(s => !s).length;
+    const rejoue = solo() ? "Rejouez." : `${nomJ()} rejoue.`;
     if (nouveau !== null) {
-      message(reste ? `Bobine <b>${esc(CATS[k].nom)}</b> gagnée ! Encore ${reste}. Rejouez.`
-                    : `Les 6 bobines sont à vous ! Rejoignez le <b>moyeu central</b> pour la question finale.`);
+      message(reste ? `Bobine <b>${esc(CATS[k].nom)}</b> gagnée ! Encore ${reste}. ${rejoue}`
+                    : `Les 6 bobines ! ${solo() ? "Rejoignez" : nomJ() + " doit rejoindre"} le <b>moyeu central</b> pour la question finale.`);
     } else {
-      message(etat.segs.every(Boolean) ? "Bonne réponse ! Cap sur le <b>moyeu central</b>." : "Bonne réponse : rejouez !");
+      message(j.segs.every(Boolean) ? `Bonne réponse ! Cap sur le <b>moyeu central</b>. ${rejoue}` : `Bonne réponse : ${solo() ? "rejouez." : nomJ() + " rejoue."}`);
     }
   } else {
-    etat.ratees++;
-    etat.tours++;
-    message(opts.finale ? "Raté ! Ressortez et revenez au centre pour une autre question finale." : `Raté. Tour n° ${etat.tours} : lancez le dé.`);
+    j.ratees++;
+    j.tours++;
+    if (solo()) {
+      message(opts.finale ? "Raté ! Ressortez et revenez au centre pour une autre question finale." : `Raté. Tour n° ${j.tours} : lancez le dé.`);
+    } else {
+      etat.courant = (etat.courant + 1) % etat.joueurs.length;
+      message(`Raté${opts.finale ? " (question finale)" : ""}. ${qui()}à toi de jouer !`);
+      placePions();
+    }
   }
   etat.phase = "lancer";
   sauve();
@@ -503,40 +570,92 @@ function resultat(bon, k, opts) {
 }
 
 function victoire() {
-  etat.phase = "fin"; etat.fini = true; sauve();
-  const rec = Number(localStorage.getItem(CLE_RECORD));
-  const record = !rec || etat.tours < rec;
-  if (record) localStorage.setItem(CLE_RECORD, etat.tours);
+  const j = J();
+  etat.phase = "fin"; etat.fini = true; etat.gagnant = etat.courant; sauve();
+  let corps;
+  if (solo()) {
+    const rec = Number(localStorage.getItem(CLE_RECORD));
+    const record = !rec || j.tours < rec;
+    if (record) localStorage.setItem(CLE_RECORD, j.tours);
+    corps = `<p style="text-align:center">Les six bobines et la question finale : la séance est complète.</p>
+      <p style="text-align:center"><b>${j.tours}</b> tour${j.tours > 1 ? "s" : ""} · ${j.bonnes} bonnes réponses · ${j.ratees} ratées</p>
+      ${record ? `<p class="carte-verdict ok">Nouveau record !</p>` : `<p class="carte-info">Record : ${rec} tours</p>`}`;
+  } else {
+    const classement = etat.joueurs.map((x, i) => ({ ...x, i }))
+      .sort((a, b) => (b.i === etat.gagnant) - (a.i === etat.gagnant) || b.segs.filter(Boolean).length - a.segs.filter(Boolean).length || b.bonnes - a.bonnes);
+    corps = `<p style="text-align:center">Six bobines et la question finale : bravo !</p>
+      <ol class="classement">${classement.map(x => `<li><i class="pastille" style="background:${x.couleur}"></i>${esc(x.nom)}
+        <span>${x.segs.filter(Boolean).length} 🎞 · ${x.bonnes} ✓</span></li>`).join("")}</ol>`;
+  }
   majAffichage();
-  message("Partie gagnée !");
-  ouvreCarte("jaune", `<div class="carte-texte"><h2>Fin !</h2>
-    <p style="text-align:center">Les six bobines et la question finale : la séance est complète.</p>
-    <p style="text-align:center"><b>${etat.tours}</b> tour${etat.tours > 1 ? "s" : ""} · ${etat.bonnes} bonnes réponses · ${etat.ratees} ratées</p>
-    ${record ? `<p class="carte-verdict ok">Nouveau record !</p>` : `<p class="carte-info">Record : ${rec} tours</p>`}</div>
+  message(solo() ? "Partie gagnée !" : `${qui()}a gagné la partie !`);
+  ouvreCarte("jaune", `<div class="carte-texte"><h2>${solo() ? "Fin !" : "Victoire " + (/^[aeiouyhàâéèêëîïôöûü]/i.test(j.nom) ? "d’" : "de ") + esc(j.nom) + " !"}</h2>${corps}</div>
     <div class="boutons"><button class="btn-carte">Nouvelle partie</button></div>`);
-  contenu.querySelector(".btn-carte").onclick = () => { fermeCarte(); nouvellePartie(); };
+  contenu.querySelector(".btn-carte").onclick = () => { fermeCarte(); reglages(false); };
 }
 
 /* ===================== règles, nouvelle partie ===================== */
 function regles() {
   const avant = etat.phase;
   ouvreCarte("argent", `<div class="carte-texte"><h2>Règles</h2>
-    <p>Vous partez du <b>moyeu</b>. Lancez le dé, puis touchez une des cases qui clignotent : on avance exactement du nombre indiqué, sans revenir en arrière.</p>
-    <p>Chaque couleur est une catégorie. Bonne réponse : vous rejouez. Mauvaise réponse : un tour de plus au compteur.</p>
-    <p>Sur un grand <b>médaillon</b>, une bonne réponse vous donne la <b>bobine</b> de sa couleur. Les cases 🎲 font rejouer.</p>
-    <p>Avec les 6 bobines, revenez au moyeu (pas besoin du compte exact) : une question finale au hasard, et c'est gagné.</p>
-    <p>But : finir en <b>le moins de tours possible</b>. La partie est sauvegardée automatiquement.</p></div>
+    <p>Tout le monde part du <b>moyeu</b>. Lancez le dé, puis touchez une case qui clignote : on avance exactement du nombre indiqué, sans revenir en arrière.</p>
+    <p>Chaque couleur est une catégorie. Bonne réponse : on rejoue. Mauvaise réponse : ${solo() ? "un tour de plus au compteur" : "la main passe au joueur suivant"}.</p>
+    <p>Sur un grand <b>médaillon</b>, une bonne réponse donne la <b>bobine</b> de sa couleur. Les cases 🎲 font rejouer.</p>
+    <p>Avec les 6 bobines, revenez au moyeu (pas besoin du compte exact) pour une question finale au hasard : ${solo() ? "c'est gagné" : "le premier qui y répond juste gagne"}.</p>
+    <p>${solo() ? "But : finir en <b>le moins de tours possible</b>. " : ""}La partie est sauvegardée automatiquement.</p></div>
     <div class="boutons"><button class="btn-carte">Compris</button></div>`);
   contenu.querySelector(".btn-carte").onclick = () => { fermeCarte(); etat.phase = avant; majAffichage(); };
 }
 
-function nouvellePartie(demander) {
-  if (demander && !etat.fini && (etat.bonnes || etat.ratees) && !confirm("Abandonner la partie en cours et recommencer ?")) return;
-  etat = nouvelEtat();
-  chemins = {}; effaceCibles(); fermeCarte();
-  placePion("c"); afficheDe(null); sauve(); majAffichage();
-  message("Nouvelle partie. Lancez le dé !");
+// écran de début : nombre de joueurs et prénoms
+function reglages(annulable) {
+  let noms;
+  try { noms = JSON.parse(localStorage.getItem(CLE_NOMS)); } catch (e) {}
+  if (!Array.isArray(noms) || !noms.length) noms = ["Joueur 1"];
+  let n = noms.length;
+  const avant = etat && etat.phase;
+  if (etat) { etat.phase = "reglages"; majAffichage(); }
+  const champ = (i) => `<label><i class="pastille" style="background:${COULEURS_J[i]}"></i>
+    <input type="text" maxlength="14" value="${esc(noms[i] || "Joueur " + (i + 1))}" data-i="${i}" autocomplete="off"></label>`;
+  ouvreCarte("noir", `<div class="carte-texte"><h2>Nouvelle partie</h2></div>
+    <p class="reg-titre">Combien de joueurs ?</p>
+    <div class="nb-joueurs">${Array.from({ length: MAX_JOUEURS }, (_, i) => `<button data-n="${i + 1}">${i + 1}</button>`).join("")}</div>
+    <div class="noms"></div>
+    <div class="boutons">${annulable ? `<button class="btn-carte discret" id="reg-annule">Annuler</button>` : ""}<button class="btn-carte" id="reg-ok">Jouer</button></div>`);
+  const zone = contenu.querySelector(".noms");
+  const lit = () => zone.querySelectorAll("input").forEach(x => { noms[+x.dataset.i] = x.value.trim() || "Joueur " + (+x.dataset.i + 1); });
+  const affiche = () => {
+    lit();
+    zone.innerHTML = Array.from({ length: n }, (_, i) => champ(i)).join("");
+    contenu.querySelectorAll(".nb-joueurs button").forEach(b => b.classList.toggle("choisi", +b.dataset.n === n));
+  };
+  contenu.querySelectorAll(".nb-joueurs button").forEach(b => b.onclick = () => { n = +b.dataset.n; affiche(); });
+  affiche();
+  contenu.querySelector("#reg-ok").onclick = () => {
+    lit();
+    const liste = noms.slice(0, n).map((x, i) => x || "Joueur " + (i + 1));
+    try { localStorage.setItem(CLE_NOMS, JSON.stringify(liste)); } catch (e) {}
+    demarre(nouvelEtat(liste));
+    message(solo() ? "Nouvelle partie. Lancez le dé !" : `Nouvelle partie à ${n}. ${qui()}à toi de commencer !`);
+  };
+  if (annulable) contenu.querySelector("#reg-annule").onclick = () => { fermeCarte(); etat.phase = avant === "reglages" ? "lancer" : avant; majAffichage(); };
 }
+
+function nouvellePartie() {
+  const enCours = etat && !etat.fini && etat.joueurs.some(x => x.bonnes || x.ratees);
+  if (enCours && !confirm("Abandonner la partie en cours et en commencer une nouvelle ?")) return;
+  reglages(true);
+}
+
+function demarre(e) {
+  etat = e;
+  chemins = {}; effaceCibles(); fermeCarte();
+  creePions(); placePions(); afficheDe(etat.de); sauve(); majAffichage();
+}
+
+// « Prénom : » coloré, ou rien en solo
+function nomJ() { return `<b style="color:${J().couleur}">${esc(J().nom)}</b>`; }
+function qui() { return solo() ? "" : nomJ() + ", "; }
 
 // texte affiché sur les cartes : échappé + espaces insécables de la typographie française
 function typo(s) { return esc(s).replace(/« /g, "«&nbsp;").replace(/ ([»?!:;])/g, "&nbsp;$1"); }
@@ -546,16 +665,19 @@ function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;"
 dessinePlateau();
 dessineJauge();
 verifieQuestions();
-etat = charge();
-placePion(etat.pos);
-afficheDe(etat.de);
-majAffichage();
-if (etat.phase === "fin") message("Partie gagnée ! Cliquez sur « Nouvelle partie » pour rejouer.");
-else if (etat.bonnes || etat.ratees) message("Partie reprise. Lancez le dé.");
+const sauvee = charge();
+if (sauvee) {
+  demarre(sauvee);
+  if (etat.phase === "fin") message("Partie terminée. Touchez « Nouvelle partie » pour rejouer.");
+  else if (etat.joueurs.some(x => x.bonnes || x.ratees)) message(`Partie reprise. ${qui()}${solo() ? "Lancez" : "lance"} le dé.`);
+} else {
+  demarre(nouvelEtat());
+  reglages(false);
+}
 
 document.getElementById("btn-de").onclick = lance;
 document.getElementById("btn-regles").onclick = regles;
-document.getElementById("btn-nouvelle").onclick = () => nouvellePartie(true);
+document.getElementById("btn-nouvelle").onclick = nouvellePartie;
 document.addEventListener("keydown", (e) => {
   if ((e.key === " " || e.key === "Enter") && etat.phase === "lancer" && voile.hidden) { e.preventDefault(); lance(); }
 });

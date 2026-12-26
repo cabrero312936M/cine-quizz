@@ -387,22 +387,32 @@ function proposeDestinations(v) {
   etat.phase = "choisir";
   majAffichage();
   const ids = Object.keys(chemins);
-  let halos = "";
+  // un voile assombrit le plateau ; une copie agrandie de chaque case jouable bat par-dessus le plateau
+  const calque = document.getElementById("halos");
+  calque.innerHTML = `<circle class="voile" cx="${C}" cy="${C}" r="495"/>`;
   ids.forEach(id => {
-    const g = svg.querySelector(`.case[data-n="${id}"]`);
+    const g = svg.querySelector(`.case[data-n="${id}"]`), n = NOEUDS[id];
     g.classList.add("cible");
-    const n = NOEUDS[id];
-    const r = n.type === "medaillon" ? R_MED + 12 : n.type === "centre" ? R_HUB + 8 : 34;
-    halos += `<circle class="cible-halo" cx="${n.x}" cy="${n.y}" r="${r}"/>`;
+    const copie = g.cloneNode(true);
+    copie.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+    // contour qui suit la forme : sombre dehors, blanc dedans
+    const forme = copie.querySelector("circle, .forme");
+    ["contour-sombre", "contour-clair"].forEach(c => {
+      const o = forme.cloneNode(); o.setAttribute("class", c); o.removeAttribute("stroke"); o.removeAttribute("stroke-width");
+      copie.insertBefore(o, forme);
+    });
+    const place = (x, y) => { const e = document.createElementNS("http://www.w3.org/2000/svg", "g"); e.setAttribute("transform", `translate(${x} ${y})`); return e; };
+    const dehors = place(n.x, n.y), bat = place(0, 0), dedans = place(-n.x, -n.y);
+    bat.setAttribute("class", "bat" + (n.type === "medaillon" || n.type === "centre" ? " grand" : ""));
+    dedans.append(copie); bat.append(dedans); dehors.append(bat); calque.append(dehors);
   });
-  document.getElementById("halos").innerHTML = halos;
   Sons.cible();
-  message(solo() ? `Vous avez fait <b>${v}</b>. Touchez une case qui clignote.` : `${qui()}<b>${v}</b> ! Touche une case qui clignote.`);
+  message(solo() ? `Vous avez fait <b>${v}</b>. Touchez une case éclairée.` : `${qui()}<b>${v}</b> ! Touche une case éclairée.`);
 }
 
 function effaceCibles() {
-  svg.querySelectorAll(".case.cible").forEach(g => g.classList.remove("cible"));
   document.getElementById("halos").innerHTML = "";
+  svg.querySelectorAll(".case.cible").forEach(g => g.classList.remove("cible"));
 }
 
 function choisitDestination(id) {
@@ -607,7 +617,7 @@ function victoire() {
 function regles() {
   const avant = etat.phase;
   ouvreCarte("argent", `<div class="carte-texte"><h2>Règles</h2>
-    <p>Tout le monde part du <b>moyeu</b>. Lancez le dé, puis touchez une case qui clignote : on avance exactement du nombre indiqué, sans revenir en arrière.</p>
+    <p>Tout le monde part du <b>moyeu</b>. Lancez le dé, puis touchez une case éclairée : on avance exactement du nombre indiqué, sans revenir en arrière.</p>
     <p>Chaque couleur est une catégorie. Bonne réponse : on rejoue. Mauvaise réponse : ${solo() ? "un tour de plus au compteur" : "la main passe au joueur suivant"}.</p>
     <p>Sur un grand <b>médaillon</b>, une bonne réponse donne la <b>bobine</b> de sa couleur. Les cases 🎲 font rejouer.</p>
     <p>Avec les 6 bobines, revenez au moyeu (pas besoin du compte exact) pour une question finale au hasard : ${solo() ? "c'est gagné" : "le premier qui y répond juste gagne"}.</p>

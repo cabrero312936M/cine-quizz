@@ -70,7 +70,8 @@ function nouvelEtat(noms) {
   return {
     joueurs: noms.map(nouveauJoueur), courant: 0,
     phase: "lancer", de: null,
-    paquets: {}, signature: signatureQuestions(), fini: false, gagnant: null,
+    // les paquets continuent d'une partie à l'autre : on ne revoit une question qu'une fois le thème épuisé
+    paquets: (etat && etat.paquets) || {}, rates: (etat && etat.rates) || {}, signature: signatureQuestions(), fini: false, gagnant: null,
   };
 }
 const J = () => etat.joueurs[etat.courant];          // joueur dont c'est le tour
@@ -86,7 +87,8 @@ function charge() {
             courant: 0, phase: e.phase, de: e.de, paquets: e.paquets || {}, signature: e.signature, fini: e.fini, gagnant: e.fini ? 0 : null };
     }
     if (e && Array.isArray(e.joueurs) && e.joueurs.length && e.joueurs.every(j => NOEUDS[j.pos] && Array.isArray(j.segs))) {
-      if (e.signature !== signatureQuestions()) { e.paquets = {}; e.signature = signatureQuestions(); }
+      if (e.signature !== signatureQuestions()) { e.paquets = {}; e.rates = {}; e.signature = signatureQuestions(); }
+      e.paquets = e.paquets || {}; e.rates = e.rates || {};
       if (!(e.courant >= 0 && e.courant < e.joueurs.length)) e.courant = 0;
       if (e.phase !== "fin") e.phase = "lancer";  // on reprend toujours au lancer
       return e;
@@ -439,6 +441,15 @@ function choisitDestination(id) {
 /* ===================== questions ===================== */
 function melange(t) { for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return t; }
 
+// une question ratée repasse en fin de paquet : elle revient quand les autres du thème sont passées.
+// Une seule fois par tour de paquet ; sinon (ou s'il ne reste presque plus de cartes) elle attend la fin du paquet suivant.
+function remetEnFin(cle, idx) {
+  const p = etat.paquets[cle] || (etat.paquets[cle] = []);
+  const r = etat.rates[cle] || (etat.rates[cle] = { remis: [], attente: [] });
+  if (p.length >= 10 && !r.remis.includes(idx)) { p.unshift(idx); r.remis.push(idx); }
+  else if (!r.attente.includes(idx)) r.attente.unshift(idx);
+}
+
 function tireQuestion(k) {
   const id = CATS[k].id;
   let p = etat.paquets[id];
@@ -447,11 +458,13 @@ function tireQuestion(k) {
     const tous = QUESTIONS.map((q, i) => (q && q.cat === id ? i : -1)).filter(i => i >= 0);
     if (!tous.length) return { q: null };
     remelange = !!p;   // le paquet existait et a été épuisé
-    p = etat.paquets[id] = melange(tous);
+    const fin = (etat.rates[id] || { attente: [] }).attente;   // ratées du paquet précédent : tout au fond
+    p = etat.paquets[id] = fin.concat(melange(tous.filter(i => !fin.includes(i))));
+    delete etat.rates[id];
   }
   const idx = p.pop();
   sauve();
-  return { q: QUESTIONS[idx], remelange };
+  return { q: QUESTIONS[idx], idx, remelange };
 }
 
 function arrive(id) {
@@ -501,14 +514,14 @@ function choixCategorie() {
 function poseQuestion(k, opts) {
   etat.phase = "question"; majAffichage();
   const cat = CATS[k];
-  const { q, remelange } = tireQuestion(k);
+  const { q, idx, remelange } = tireQuestion(k);
   const entete = `<div class="carte-cat">${esc(cat.icone)} ${esc(cat.nom)}${opts.medaillon && !J().segs[k] ? " · 🎞 bobine" : ""}${opts.finale ? " · finale" : ""}${solo() ? "" : ` — ${esc(J().nom)}`}</div>`;
 
   if (!q) {
     ouvreCarte(cat.couleur, `${entete}<p class="carte-q">Pas encore de question dans cette catégorie.</p>
       <p class="carte-info">Ajoutez-en dans questions.js. En attendant, la case est offerte.</p>
       <div class="boutons"><button class="btn-carte">Continuer</button></div>`);
-    contenu.querySelector(".btn-carte").onclick = () => resultat(true, k, opts);
+    contenu.querySelector(".btn-carte").onclick = () => resultat(true, k, opts, idx);
     return;
   }
 
@@ -534,7 +547,7 @@ function poseQuestion(k, opts) {
       const ap = document.getElementById("apres");
       ap.innerHTML = `${q.info ? `<p class="carte-info">${typo(q.info)}</p>` : ""}
         <div class="boutons"><span class="carte-verdict ${bon ? "ok" : "ko"}">${bon ? "Bonne réponse !" : "Raté…"}</span><button class="btn-carte">Continuer</button></div>`;
-      ap.querySelector(".btn-carte").onclick = () => resultat(bon, k, opts);
+      ap.querySelector(".btn-carte").onclick = () => resultat(bon, k, opts, idx);
       ap.scrollIntoView({ behavior: "smooth", block: "end" });
     });
   } else {
@@ -547,17 +560,18 @@ function poseQuestion(k, opts) {
       ap.innerHTML = `<p class="carte-rep">${typo(q.reponse)}</p>
         ${q.info ? `<p class="carte-info">${typo(q.info)}</p>` : ""}
         <div class="boutons"><button class="btn-carte ok">J'avais bon</button><button class="btn-carte ko">Raté</button></div>`;
-      ap.querySelector(".ok").onclick = () => { Sons.bon(); resultat(true, k, opts); };
-      ap.querySelector(".ko").onclick = () => { Sons.faux(); resultat(false, k, opts); };
+      ap.querySelector(".ok").onclick = () => { Sons.bon(); resultat(true, k, opts, idx); };
+      ap.querySelector(".ko").onclick = () => { Sons.faux(); resultat(false, k, opts, idx); };
       ap.scrollIntoView({ behavior: "smooth", block: "end" });
     };
   }
 }
 
-function resultat(bon, k, opts) {
+function resultat(bon, k, opts, idx) {
   fermeCarte();
   const j = J();
   let nouveau = null;
+  if (!bon && idx !== undefined) remetEnFin(CATS[k].id, idx);
   if (bon) {
     j.bonnes++;
     if (opts.finale) { return victoire(); }
